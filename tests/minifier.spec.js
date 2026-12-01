@@ -3366,6 +3366,25 @@ test('meta viewport', async () => {
   input = '<meta name="viewport" content="width=device-width, initial-scale=1.0001, maximum-scale=3.140000">';
   output = '<meta name="viewport" content="width=device-width,initial-scale=1.0001,maximum-scale=3.14">';
   expect(await minify(input)).toBe(output);
+
+  // https://github.com/terser/html-minifier-terser/issues/178
+  // A space separates descriptors. Deleting it joins them into one token.
+  input = '<meta name="viewport" content="width=device-width initial-scale=1">';
+  output = '<meta name=viewport content="width=device-width initial-scale=1">';
+  expect(
+    await minify(input, {
+      collapseWhitespace: true,
+      removeAttributeQuotes: true,
+    }),
+  ).toBe(output);
+
+  input = '<meta name="viewport" content="width=device-width   \n\tinitial-scale=1">';
+  output = '<meta name="viewport" content="width=device-width initial-scale=1">';
+  expect(await minify(input)).toBe(output);
+
+  input = '<meta name="viewport" content="width = device-width; initial-scale = 1.0">';
+  output = '<meta name="viewport" content="width=device-width;initial-scale=1">';
+  expect(await minify(input)).toBe(output);
 });
 
 test('downlevel-revealed conditional comments', async () => {

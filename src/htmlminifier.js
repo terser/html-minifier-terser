@@ -479,7 +479,15 @@ function normalizeAttributeValue(tag, attrName, attrValue, attrs, options) {
       })
       .join(', ');
   } else if (isMetaViewport(tag, attrs) && attrName === 'content') {
-    return attrValue.replace(/\s+/g, '').replace(/[0-9]+\.[0-9]+/g, function (numString) {
+    // Whitespace around , and = is insignificant. Other whitespace separates descriptors,
+    // including next to ; which not every browser accepts as a separator.
+    // A lone tab marks an ignored custom fragment and has to stay as it is.
+    attrValue = trimWhitespace(
+      attrValue.replace(/\s*([,=])\s*/g, '$1').replace(/\s+/g, function (spaces) {
+        return spaces === '\t' ? '\t' : ' ';
+      }),
+    );
+    return attrValue.replace(/[0-9]+\.[0-9]+/g, function (numString) {
       // "0.90000" -> "0.9"
       // "1.0" -> "1"
       // "1.0001" -> "1.0001" (unchanged)

@@ -42,4 +42,5 @@ jobs:
       - name: Run Tests
         run: npm run test
 
-      - run: npm publish
+      - name: Stage for publishing
+        run: npm stage publish

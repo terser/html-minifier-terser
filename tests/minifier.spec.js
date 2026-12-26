@@ -1769,6 +1769,36 @@ test('keeping trailing slashes in tags', async () => {
   );
 });
 
+test('end tags of elements with a trailing slash', async () => {
+  const inputs = [
+    '<script src="a.js"/></script><p>foo</p>',
+    '<iframe src="a.html"/></iframe><p>foo</p>',
+    '<textarea rows="6"/></textarea><p>foo</p>',
+    '<p><a href="a.html"/>foo</a> bar</p>',
+    '<p><span class="a"/><span class="b"/>foo</span></span> bar</p>',
+    '<p class="a"/>foo</p>',
+  ];
+  for (const input of inputs) {
+    expect(await minify(input)).toBe(input.replace(/\/>/g, '>'));
+    expect(await minify(input, { keepClosingSlash: true })).toBe(input);
+  }
+  expect(await minify('<Div/>foo</DIV>')).toBe('<div>foo</div>');
+  expect(await minify('<Div/>foo</DIV>', { caseSensitive: true })).toBe('<Div>foo</Div>');
+
+  expect(await minify('<p><i class="a"/></i>foo</p>', { removeEmptyElements: true })).toBe('<p>foo</p>');
+  expect(await minify('<ul><li/>foo</li><li/>bar</li></ul>', { removeOptionalTags: true })).toBe(
+    '<ul><li>foo<li>bar</ul>',
+  );
+
+  // Nothing is added where there is no end tag
+  const input = '<div><foo-bar/><p>foo</p></div>';
+  expect(await minify(input)).toBe('<div><foo-bar><p>foo</p></div>');
+  expect(await minify(input, { keepClosingSlash: true })).toBe(input);
+
+  // End tags without a start tag are still removed
+  expect(await minify('<p><span/>foo</span></span></p></div>')).toBe('<p><span>foo</span></p>');
+});
+
 test('removing optional tags', async () => {
   let input, output;
 

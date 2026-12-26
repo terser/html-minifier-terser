@@ -147,6 +147,8 @@ export class HTMLParser {
     const handler = this.handler;
 
     const stack = [];
+    // Elements like `<script src="a.js"/>`, which are not on the stack, by tag name
+    const selfClosed = new Map();
     let lastTag;
     const attribute = attrForHandler(handler);
     let last, prevTag, nextTag;
@@ -404,6 +406,12 @@ export class HTMLParser {
         stack.push({ tag: tagName, attrs });
         lastTag = tagName;
         unarySlash = '';
+      } else if (unarySlash && !empty.has(tagName)) {
+        const name = tagName.toLowerCase();
+        if (!selfClosed.has(name)) {
+          selfClosed.set(name, []);
+        }
+        selfClosed.get(name).push({ tag: tagName, attrs });
       }
 
       if (handler.start) {
@@ -444,6 +452,12 @@ export class HTMLParser {
         // Remove the open elements from the stack
         stack.length = pos;
         lastTag = pos && stack[pos - 1].tag;
+      } else if (selfClosed.get(tagName.toLowerCase())?.length) {
+        // Browsers ignore the slash, so the element is open until its end tag
+        const element = selfClosed.get(tagName.toLowerCase()).pop();
+        if (handler.end) {
+          handler.end(element.tag, element.attrs);
+        }
       } else if (tagName.toLowerCase() === 'br') {
         if (handler.start) {
           await handler.start(tagName, [], true, '');

@@ -20,5 +20,7 @@ export default defineConfig([
   },
   {
     format: ['esm', 'cjs'],
+    // Type declarations are generated from the JSDoc in the source
+    dts: true,
   },
 ]);

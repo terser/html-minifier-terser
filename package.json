@@ -39,7 +39,10 @@
     "Hugo Wetterberg <hugo@wetterberg.nu>",
     "Zoltan Frombach <tssajo@gmail.com>"
   ],
-  "repository": "https://github.com/terser/html-minifier-terser.git",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/terser/html-minifier-terser.git"
+  },
   "bin": {
     "html-minifier-terser": "./cli.js"
   },
@@ -49,12 +52,20 @@
     "cli.js"
   ],
   "type": "module",
+  "sideEffects": false,
   "main": "./dist/htmlminifier.cjs",
   "module": "./src/htmlminifier.js",
+  "types": "./dist/htmlminifier.d.cts",
   "exports": {
     ".": {
-      "require": "./dist/htmlminifier.cjs",
-      "import": "./src/htmlminifier.js"
+      "require": {
+        "types": "./dist/htmlminifier.d.cts",
+        "default": "./dist/htmlminifier.cjs"
+      },
+      "import": {
+        "types": "./dist/htmlminifier.d.mts",
+        "default": "./src/htmlminifier.js"
+      }
     },
     "./dist/*": "./dist/*.js",
     "./package.json": "./package.json"
@@ -67,6 +78,7 @@
     "serve": "vite",
     "build:docs": "vite build --base /html-minifier-terser/",
     "lint": "oxlint .",
+    "lint:package": "npm run build && publint",
     "prepare": "is-ci || husky"
   },
   "dependencies": {
@@ -87,7 +99,9 @@
     "lint-staged": "^17.7.1",
     "oxfmt": "^0.84.0",
     "oxlint": "^1.99.0",
+    "publint": "^0.3.25",
     "tsdown": "^0.23.12",
+    "typescript": "^7.1.2",
     "vite": "^8.4.6",
     "vitest": "^5.1.2"
   },

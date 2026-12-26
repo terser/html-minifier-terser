@@ -1,11 +1,12 @@
 import nodePolyfills from '@rolldown/plugin-node-polyfills';
 import { defineConfig, type UserConfig } from 'tsdown';
 
-// The UMD bundles run in a browser from a script tag, so they contain every
-// dependency and polyfills for the Node.js modules those dependencies use.
+// The browser bundles run without a bundler, from a script tag or a module
+// import, so they contain every dependency and polyfills for the Node.js
+// modules those dependencies use.
 const browserBundle: UserConfig = {
-  format: ['umd'],
   platform: 'browser',
+  dts: false,
   plugins: [nodePolyfills()],
   deps: {
     alwaysBundle: [/.*/],
@@ -16,6 +17,7 @@ const browserBundle: UserConfig = {
 export default defineConfig([
   {
     ...browserBundle,
+    format: ['umd'],
     outputOptions: {
       file: 'dist/htmlminifier.umd.bundle.js',
       name: 'HTMLMinifier',
@@ -23,10 +25,18 @@ export default defineConfig([
   },
   {
     ...browserBundle,
+    format: ['umd'],
     outputOptions: {
       file: 'dist/htmlminifier.umd.bundle.min.js',
       name: 'HTMLMinifier',
       minify: true,
+    },
+  },
+  {
+    ...browserBundle,
+    format: ['esm'],
+    outputOptions: {
+      file: 'dist/htmlminifier.esm.bundle.js',
     },
   },
   {

@@ -4123,3 +4123,58 @@ test('minify Content-Security-Policy', async () => {
   input = '<meta http-equiv="content-security-policy" content="default-src \'self\'; img-src https://*;">';
   expect(await minify(input)).toBe(input);
 });
+
+test('linear-time processing on crafted inputs without ReDoS backtracking', async () => {
+  const maxDurationMs = 1000;
+
+  async function expectFast(input, options = {}, shouldThrow = false) {
+    const start = performance.now();
+    if (shouldThrow) {
+      await expect(minify(input, options)).rejects.toThrow(/Parse Error/);
+    } else {
+      await minify(input, options);
+    }
+    expect(performance.now() - start).toBeLessThan(maxDurationMs);
+  }
+
+  // https://github.com/terser/html-minifier-terser/issues/252
+  await expectFast('<script>' + '</script'.repeat(500), {}, true);
+  await expectFast('<img srcset="a' + ' '.repeat(30000) + 'b">');
+  await expectFast('<img srcset="a' + ' '.repeat(30000) + 'b">', { normalizeAttributeValues: false });
+  await expectFast('<script type="a' + ' '.repeat(30000) + 'b"></script>');
+  await expectFast('</' + 'a'.repeat(40000), {}, true);
+  await expectFast('<p>a' + ' '.repeat(60000) + 'b</p>');
+  await expectFast('<meta name="viewport" content="' + '1'.repeat(60000) + '">');
+  await expectFast('<script><!--\na' + '\n'.repeat(40000) + 'b</script>', { minifyJS: true });
+  await expectFast('<b> '.repeat(4000) + ' </b>'.repeat(4000), { collapseWhitespace: true });
+  await expectFast('<!--[if IE]>' + ' '.repeat(60000) + 'x-->', { processConditionalComments: true });
+
+  // Additional whitespace / regex backtracking cases
+  await expectFast('<a href="a' + ' '.repeat(50000) + 'b">x</a>', { ignoreCustomFragments: [] });
+  await expectFast('<div style="a' + ' '.repeat(40000) + 'b;"></div>', { ignoreCustomFragments: [] });
+  await expectFast('<p>a' + ' '.repeat(15000) + '\n' + ' '.repeat(15000) + 'b</p>', {
+    collapseWhitespace: true,
+    preserveLineBreaks: true,
+    ignoreCustomFragments: [],
+  });
+  await expectFast('<p>' + '\u00A0'.repeat(30000) + '</p>', {
+    collapseWhitespace: true,
+    ignoreCustomFragments: [],
+  });
+  await expectFast('<p>a' + '\u00A0'.repeat(30000) + 'b<!-- c -->d</p>', {
+    collapseWhitespace: true,
+    removeComments: true,
+    ignoreCustomFragments: [],
+  });
+  await expectFast('<style>url(' + ' '.repeat(1500) + 'x</style>', {
+    minifyCSS: true,
+    minifyURLs: 'https://example.com/',
+    ignoreCustomFragments: [],
+  });
+  await expectFast('<p>a' + ' '.repeat(60000) + 'b<% a %></p>');
+  await expectFast('<p>' + '<%'.repeat(100000) + '</p>', {}, true);
+  await expectFast('<link rel="stylesheet" media="screen' + ' '.repeat(40000) + 'x">', {
+    minifyCSS: true,
+    ignoreCustomFragments: [],
+  });
+});

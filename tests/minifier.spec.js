@@ -3427,9 +3427,30 @@ test('meta viewport', async () => {
   output = '<meta name="viewport" content="width=device-width initial-scale=1">';
   expect(await minify(input)).toBe(output);
 
-  input = '<meta name="viewport" content="width = device-width; initial-scale = 1.0">';
+  // Whitespace next to ; is kept as a separator: not every browser treats ; as one
+  input = '<meta name="viewport" content="width = device-width;  initial-scale = 1.0">';
+  output = '<meta name="viewport" content="width=device-width; initial-scale=1">';
+  expect(await minify(input)).toBe(output);
+
+  input = '<meta name="viewport" content="width=device-width;initial-scale=1.0">';
   output = '<meta name="viewport" content="width=device-width;initial-scale=1">';
   expect(await minify(input)).toBe(output);
+
+  // No whitespace is added next to an ignored custom fragment
+  for (const content of [
+    'width=<?= $w ?>px,initial-scale=1',
+    'width=device-width,initial-scale=1<?= $x ?>',
+    'width=device-<?= $w ?>width',
+    '<?= $viewport ?>',
+  ]) {
+    input = `<meta name="viewport" content="${content}">`;
+    expect(await minify(input)).toBe(input);
+    expect(await minify(input, { collapseWhitespace: true })).toBe(input);
+  }
+
+  input = '<meta name="viewport" content="width=device-width   <?= $x ?>  initial-scale=1.0">';
+  output = '<meta name="viewport" content="width=device-width <?= $x ?> initial-scale=1">';
+  expect(await minify(input, { collapseWhitespace: true })).toBe(output);
 });
 
 test('downlevel-revealed conditional comments', async () => {

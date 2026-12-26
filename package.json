@@ -91,6 +91,7 @@
   },
   "devDependencies": {
     "@commitlint/cli": "^21.3.0",
+    "@rolldown/plugin-node-polyfills": "^1.0.4",
     "alpinejs": "^3.17.6",
     "commitlint-config-non-conventional": "^1.0.1",
     "happy-dom": "^21.0.4",

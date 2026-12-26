@@ -31,10 +31,10 @@ For command line usage please see `html-minifier-terser --help` for a list of av
 html-minifier-terser --collapse-whitespace --remove-comments --minify-js true
 ```
 
-### Node.js
+### Node.js (ES modules)
 
 ```js
-const { minify } = require('html-minifier-terser');
+import { minify } from 'html-minifier-terser';
 
 const result = await minify('<p title="blah" id="moo">foo</p>', {
   removeAttributeQuotes: true,

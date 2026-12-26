@@ -1,6 +1,6 @@
 {
   "name": "html-minifier-terser",
-  "version": "7.2.0",
+  "version": "8.0.0",
   "description": "Highly configurable, well-tested, JavaScript-based HTML minifier.",
   "keywords": [
     "cli",

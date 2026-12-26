@@ -72,24 +72,24 @@
   "dependencies": {
     "change-case": "^5.4.4",
     "clean-css": "~5.3.3",
-    "commander": "^15.0.0",
-    "entities": "^8.1.0",
+    "commander": "^15.1.0",
+    "entities": "^9.0.0",
     "relateurl": "^0.2.7",
-    "terser": "^5.51.2"
+    "terser": "^5.51.4"
   },
   "devDependencies": {
-    "@commitlint/cli": "^21.2.3",
-    "alpinejs": "^3.17.4",
+    "@commitlint/cli": "^21.3.0",
+    "alpinejs": "^3.17.6",
     "commitlint-config-non-conventional": "^1.0.1",
     "happy-dom": "^21.0.4",
     "husky": "^9.1.7",
     "is-ci": "^4.1.0",
-    "lint-staged": "^17.6.0",
-    "oxfmt": "^0.71.0",
-    "oxlint": "^1.86.0",
-    "tsdown": "^0.23.0",
-    "vite": "^8.3.2",
-    "vitest": "^5.0.3"
+    "lint-staged": "^17.7.1",
+    "oxfmt": "^0.84.0",
+    "oxlint": "^1.99.0",
+    "tsdown": "^0.23.12",
+    "vite": "^8.4.6",
+    "vitest": "^5.1.2"
   },
   "engines": {
     "node": ">=22.12.0"

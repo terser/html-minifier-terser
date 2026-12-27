@@ -91,10 +91,13 @@ const fillAttrs = new CaseInsensitiveSet(['checked', 'compact', 'declare', 'defe
 // oxfmt-ignore
 const special = new CaseInsensitiveSet(['script', 'style']);
 
-// HTML5 tags https://html.spec.whatwg.org/multipage/indices.html#elements-3
-// Phrasing Content https://html.spec.whatwg.org/multipage/dom.html#phrasing-content
+// Start tags that close an open <p>
+// https://html.spec.whatwg.org/multipage/parsing.html#parsing-main-inbody
+// (<table> is left out as it does not close a <p> in quirks mode)
 // oxfmt-ignore
-const nonPhrasing = new CaseInsensitiveSet(['address', 'article', 'aside', 'base', 'blockquote', 'body', 'caption', 'col', 'colgroup', 'dd', 'details', 'dialog', 'div', 'dl', 'dt', 'fieldset', 'figcaption', 'figure', 'footer', 'form', 'h1', 'h2', 'h3', 'h4', 'h5', 'h6', 'head', 'header', 'hgroup', 'hr', 'html', 'legend', 'li', 'menuitem', 'meta', 'ol', 'optgroup', 'option', 'param', 'rp', 'rt', 'source', 'style', 'summary', 'tbody', 'td', 'tfoot', 'th', 'thead', 'title', 'tr', 'track', 'ul']);
+const closeParagraph = new CaseInsensitiveSet(['address', 'article', 'aside', 'blockquote', 'center', 'dd', 'details', 'dialog', 'dir', 'div', 'dl', 'dt', 'fieldset', 'figcaption', 'figure', 'footer', 'form', 'h1', 'h2', 'h3', 'h4', 'h5', 'h6', 'header', 'hgroup', 'hr', 'li', 'listing', 'main', 'menu', 'nav', 'ol', 'pre', 'search', 'section', 'summary', 'ul', 'xmp',
+  // These also end the table cell, caption, option or ruby text around the <p>
+  'caption', 'col', 'colgroup', 'optgroup', 'option', 'rp', 'rt', 'tbody', 'td', 'tfoot', 'th', 'thead', 'tr']);
 
 const reCache = {};
 
@@ -309,7 +312,7 @@ export class HTMLParser {
       let unarySlash = match.unarySlash;
 
       if (handler.html5) {
-        if (lastTag === 'p' && nonPhrasing.has(tagName)) {
+        if (lastTag === 'p' && closeParagraph.has(tagName)) {
           await parseEndTag('', lastTag);
         } else if (tagName === 'tbody') {
           await closeIfFoundInCurrentTable('thead');

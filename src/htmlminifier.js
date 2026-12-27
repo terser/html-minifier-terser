@@ -1,5 +1,5 @@
 import CleanCSS from 'clean-css';
-import { decodeHTMLStrict, decodeHTML } from 'entities';
+import { decodeHTMLAttribute, decodeHTMLStrict, decodeHTML } from 'entities';
 import RelateURL from 'relateurl';
 import { minify as terser } from 'terser';
 
@@ -437,6 +437,12 @@ function isSrcset(attrName, tag) {
   return attrName === 'srcset' && srcsetTags.has(tag);
 }
 
+// The scheme and host a browser ends up with for a URL in the markup
+function resolveOrigin(url, site, ignoreWww) {
+  const { protocol, host } = new URL(decodeHTMLAttribute(url), site);
+  return protocol + '//' + (ignoreWww ? host.replace(/^www\./, '') : host);
+}
+
 async function cleanAttributeValue(tag, attrName, attrValue, options, attrs) {
   if (options.normalizeAttributeValues) {
     attrValue = normalizeAttributeValue(tag, attrName, attrValue, attrs, options);
@@ -459,7 +465,10 @@ async function cleanAttributeValue(tag, attrName, attrValue, options, attrs) {
         const [, before, url, descriptor = '', after] = part.match(
           /^(\s*)([\s\S]*?)(\s+(?:[1-9][0-9]*w|[0-9]+(?:\.[0-9]+)?x))?(\s*)$/,
         );
-        return before + (url && options.minifyURLs(url)) + descriptor + after;
+        const minified = url && options.minifyURLs(url);
+        // Browsers skip commas at the start of a candidate, so the rest would become the URL
+        const startsWithComma = decodeHTMLAttribute(minified).startsWith(',');
+        return before + (startsWithComma ? url : minified) + descriptor + after;
       })
       .join('');
   } else if (isUriTypeAttribute(attrName, tag)) {
@@ -968,7 +977,11 @@ const processOptions = (inputOptions) => {
 
       options.minifyURLs = function (text) {
         try {
-          return RelateURL.relate(text, relateUrlOptions);
+          const url = RelateURL.relate(text, relateUrlOptions);
+          // A shortened URL can mean something else on its own, such as `javascript:…` or `//host`
+          const { site, ignore_www: ignoreWww } = relateUrlOptions;
+          const isSafe = resolveOrigin(url, site, ignoreWww) === resolveOrigin(text, site, ignoreWww);
+          return isSafe ? url : text;
         } catch (err) {
           options.log(err);
           return text;

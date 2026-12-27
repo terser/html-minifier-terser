@@ -2064,6 +2064,32 @@ test('ul/ol should be phrasing content', async () => {
   expect(await minify(input, { html5: true, removeEmptyElements: true })).toBe(output);
 });
 
+test('start tags that close a paragraph', async () => {
+  for (const tag of ['center', 'dir', 'listing', 'main', 'menu', 'nav', 'pre', 'search', 'section', 'xmp']) {
+    expect(await minify(`<p>foo<${tag}>bar</${tag}><p>baz`)).toBe(`<p>foo</p><${tag}>bar</${tag}><p>baz</p>`);
+  }
+
+  // The end of a table cell or caption also ends the paragraph in it
+  expect(await minify('<table><caption><p>foo<tr><th><p>bar<td><p>baz</table>', { removeOptionalTags: true })).toBe(
+    '<table><caption><p>foo</p><tr><th><p>bar</p><td><p>baz</table>',
+  );
+});
+
+test('start tags that do not close a paragraph', async () => {
+  const inputs = [
+    '<p itemscope>foo <meta itemprop="bar" content="baz"> moo</p>',
+    '<p>foo<style>p{}</style>bar</p>',
+    '<p>foo<base href="/">bar</p>',
+    '<p>foo<title>bar</title>baz</p>',
+  ];
+  for (const input of inputs) {
+    expect(await minify(input)).toBe(input);
+  }
+
+  const input = '<p><meta itemprop="foo" content="bar"></p>';
+  expect(await minify(input, { removeEmptyElements: true })).toBe(input);
+});
+
 test('phrasing content with Web Components', async () => {
   const input = '<span><phrasing-element></phrasing-element></span>';
   const output = '<span><phrasing-element></phrasing-element></span>';

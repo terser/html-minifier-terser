@@ -2960,6 +2960,67 @@ test('url attribute minification', async () => {
   expect(await minify(input, { minifyURLs: { site: 'http://site.com/' } })).toBe(output);
 });
 
+test('URL minification keeps the scheme and host', async () => {
+  const site = 'https://example.com/';
+
+  // Shortened, these would run a script or lead to another host
+  for (const url of [
+    'https://example.com/javascript:alert(1)',
+    'https://example.com/JavaScript:alert(1)',
+    'https://example.com/javascript&colon;alert(1)',
+    'https://example.com/&#106;avascript:alert(1)',
+    'https://example.com/java&Tab;script:alert(1)',
+    'https://example.com/./javascript:alert(1)',
+    'https://example.com/a/../javascript:alert(1)',
+    'https://example.com/data:text/html,foo',
+    '//example.com/javascript:alert(1)',
+    '/javascript:alert(1)',
+    './javascript:alert(1)',
+    'https://example.com/&bsol;/evil.example/',
+    'https://example.com/&sol;&sol;evil.example/',
+    'https://example.com/&#47;&#x2f;evil.example/',
+    'https://example.com/foo:bar',
+    'tel:123',
+  ]) {
+    const input = `<a href="${url}">foo</a>`;
+    expect(await minify(input, { minifyURLs: site })).toBe(input);
+    expect(await minify(input, { minifyURLs: { site } })).toBe(input);
+  }
+
+  const nested = '<a href="https://example.com/a/b/javascript:alert(1)">foo</a>';
+  expect(await minify(nested, { minifyURLs: 'https://example.com/a/b/' })).toBe(nested);
+
+  const decoded = '<a href="https://example.com/javascript&colon;alert(1)">foo</a>';
+  expect(await minify(decoded, { decodeEntities: true, minifyURLs: site })).toBe(
+    '<a href="https://example.com/javascript:alert(1)">foo</a>',
+  );
+
+  const style = '<p style="background:url(https://example.com/foo:bar.png)"></p>';
+  expect(await minify(style, { minifyCSS: true, minifyURLs: site })).toBe(style);
+
+  const srcset = '<img srcset="https://example.com/,&sol;&sol;evil.example/foo.png 2x">';
+  expect(await minify(srcset, { minifyURLs: site })).toBe(srcset);
+});
+
+test('URL minification still shortens safe URLs', async () => {
+  for (const [url, output] of [
+    ['https://example.com/foo?bar=a:b', 'foo?bar=a%3Ab'],
+    ['https://example.com/foo?a=1&copy=2', 'foo?a=1&copy=2'],
+    ['https://example.com/foo&amp;bar', 'foo&amp;bar'],
+    ['https://example.com/foo/a:b', 'foo/a:b'],
+    ['https://other.example/foo', '//other.example/foo'],
+    ['https://example.com/index.html', ''],
+  ]) {
+    const input = `<a href="${url}">foo</a>`;
+    expect(await minify(input, { minifyURLs: 'https://example.com/' })).toBe(`<a href="${output}">foo</a>`);
+  }
+
+  const input = '<a href="https://www.example.com/foo">foo</a>';
+  expect(await minify(input, { minifyURLs: { site: 'https://example.com/', ignore_www: true } })).toBe(
+    '<a href="foo">foo</a>',
+  );
+});
+
 test('srcset attribute minification', async () => {
   let output;
   const input =

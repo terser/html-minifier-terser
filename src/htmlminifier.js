@@ -261,14 +261,37 @@ const inlineTextTags = new Set(['a', 'abbr', 'acronym', 'b', 'big', 'del', 'em',
 // self-closing tags that will maintain whitespace around them
 const selfClosingInlineTags = new Set(['comment', 'img', 'input', 'wbr']);
 
+// SVG and MathML names reserved by the HTML custom element name rules.
+// https://html.spec.whatwg.org/multipage/custom-elements.html#valid-custom-element-name
+const reservedCustomElementNames = new Set([
+  'annotation-xml',
+  'color-profile',
+  'font-face',
+  'font-face-src',
+  'font-face-uri',
+  'font-face-format',
+  'font-face-name',
+  'missing-glyph',
+]);
+
+function isCustomElement(tag) {
+  return (
+    tag.includes('-') && /^[a-z]/i.test(tag) && !tag.includes(':') && !reservedCustomElementNames.has(tag.toLowerCase())
+  );
+}
+
+function isInlineTag(tag) {
+  return inlineTags.has(tag) || isCustomElement(tag);
+}
+
 function collapseWhitespaceSmart(str, prevTag, nextTag, options) {
   let trimLeft = prevTag && !selfClosingInlineTags.has(prevTag);
   if (trimLeft && !options.collapseInlineTagWhitespace) {
-    trimLeft = prevTag.charAt(0) === '/' ? !inlineTags.has(prevTag.slice(1)) : !inlineTextTags.has(prevTag);
+    trimLeft = prevTag.charAt(0) === '/' ? !isInlineTag(prevTag.slice(1)) : !inlineTextTags.has(prevTag);
   }
   let trimRight = nextTag && !selfClosingInlineTags.has(nextTag);
   if (trimRight && !options.collapseInlineTagWhitespace) {
-    trimRight = nextTag.charAt(0) === '/' ? !inlineTextTags.has(nextTag.slice(1)) : !inlineTags.has(nextTag);
+    trimRight = nextTag.charAt(0) === '/' ? !inlineTextTags.has(nextTag.slice(1)) : !isInlineTag(nextTag);
   }
   return collapseWhitespace(str, options, trimLeft, trimRight, prevTag && nextTag);
 }
@@ -1413,7 +1436,7 @@ async function minifyHTML(value, options, partialMarkup) {
           buffer.push('</' + tag + '>');
         }
         charsPrevTag = '/' + tag;
-        if (!inlineTags.has(tag)) {
+        if (!isInlineTag(tag)) {
           currentChars = '';
         } else if (isElementEmpty) {
           currentChars += '|';
@@ -1457,6 +1480,13 @@ async function minifyHTML(value, options, partialMarkup) {
               }
             } else if (inlineTextTags.has(prevTag.charAt(0) === '/' ? prevTag.slice(1) : prevTag)) {
               text = collapseWhitespace(text, options, /(?:^|\s)$/.test(currentChars));
+            } else if (options.removeEmptyElements && prevTag.startsWith('/') && isCustomElement(prevTag.slice(1))) {
+              // Collapse both sides together if the custom element was removed.
+              const previous = buffer[buffer.length - 1];
+              if (previous && /[ \t]$/.test(previous)) {
+                buffer[buffer.length - 1] = previous.slice(0, -1);
+                text = previous.slice(-1) + text;
+              }
             }
           }
           if (prevTag || nextTag) {

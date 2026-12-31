@@ -1677,6 +1677,29 @@ test('removing empty elements', async () => {
   expect(await minify(input, { collapseWhitespace: true, removeEmptyElements: true })).toBe(output);
 });
 
+test('keeping empty table cells with row and column spans', async () => {
+  const input =
+    '<table><tr><th colspan="2"></th><th>C</th></tr>' +
+    '<tr><td rowspan="2"></td><td>B</td><td></td></tr>' +
+    '<tr><td>D</td><td>E</td></tr></table>';
+
+  expect(await minify(input, { removeEmptyElements: true })).toBe(input);
+});
+
+test('keeping empty table cells when removing comments, whitespace and optional tags', async () => {
+  const input = '<table><tr><td>A</td><td><!-- gap --></td><td>C</td><td> </td> </tr></table>';
+  const options = {
+    removeEmptyElements: true,
+    removeComments: true,
+    collapseWhitespace: true,
+    removeOptionalTags: true,
+  };
+  const output = '<table><tr><td>A<td><td>C<td></table>';
+
+  expect(await minify(input, options)).toBe(output);
+  expect(await minify(output, options)).toBe(output);
+});
+
 test('collapsing boolean attributes', async () => {
   let input, output;
 

@@ -722,6 +722,8 @@ function hasAttrName(name, attrs) {
 
 function canRemoveElement(tag, attrs) {
   switch (tag) {
+    case 'td':
+    case 'th':
     case 'textarea':
       return false;
     case 'audio':

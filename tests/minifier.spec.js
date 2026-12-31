@@ -1999,6 +1999,33 @@ test('custom components', async () => {
   expect(await minify(input)).toBe(output);
 });
 
+test('collapse whitespace around custom elements', async () => {
+  const options = { collapseWhitespace: true };
+  const input = 'George said <custom-component>Oh, my.</custom-component> to me.';
+  expect(await minify(input, options)).toBe(input);
+  expect(await minify(input, { ...options, collapseInlineTagWhitespace: true })).toBe(
+    'George said<custom-component>Oh, my.</custom-component>to me.',
+  );
+  expect(await minify('<p> <x-first>A</x-first> \n <x-last>B</x-last>! </p>', options)).toBe(
+    '<p><x-first>A</x-first> <x-last>B</x-last>!</p>',
+  );
+  expect(await minify('a <x-tag> b </x-tag> c', options)).toBe('a <x-tag>b</x-tag> c');
+  expect(await minify('a <x-tag></x-tag> b', { ...options, removeEmptyElements: true })).toBe('a b');
+  expect(await minify('<span><x-icon></x-icon></span> text', options)).toBe('<span><x-icon></x-icon></span> text');
+  expect(await minify('(<x-icon><img></x-icon> text)', options)).toBe('(<x-icon><img></x-icon> text)');
+});
+
+test('collapse whitespace around reserved and prefixed names', async () => {
+  const options = { collapseWhitespace: true };
+  expect(await minify('a <ns:x-tag>b</ns:x-tag> c', options)).toBe('a<ns:x-tag>b</ns:x-tag>c');
+  expect(await minify('<svg><font-face></font-face> <missing-glyph/></svg>', options)).toBe(
+    '<svg><font-face></font-face><missing-glyph/></svg>',
+  );
+  expect(
+    await minify('<math><annotation-xml></annotation-xml> <annotation-xml></annotation-xml></math>', options),
+  ).toBe('<math><annotation-xml></annotation-xml><annotation-xml></annotation-xml></math>');
+});
+
 test('HTML4: anchor with inline elements', async () => {
   const input = '<a href="#"><span>Well, look at me! I\'m a span!</span></a>';
   expect(await minify(input, { html5: false })).toBe(input);

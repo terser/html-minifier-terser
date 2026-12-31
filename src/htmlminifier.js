@@ -1276,7 +1276,10 @@ async function minifyHTML(value, options, partialMarkup) {
       tag = options.name(tag);
       currentTag = tag;
       charsPrevTag = tag;
-      if (!inlineTextTags.has(tag)) {
+      if (tag !== 'wbr' && selfClosingInlineTags.has(tag)) {
+        // white space after an image or input is significant, like after text
+        currentChars = '|';
+      } else if (!inlineTextTags.has(tag)) {
         currentChars = '';
       }
       hasChars = false;
@@ -1415,7 +1418,7 @@ async function minifyHTML(value, options, partialMarkup) {
         charsPrevTag = '/' + tag;
         if (!inlineTags.has(tag)) {
           currentChars = '';
-        } else if (isElementEmpty) {
+        } else if (isElementEmpty || !inlineTextTags.has(tag)) {
           currentChars += '|';
         }
       }

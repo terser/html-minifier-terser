@@ -564,6 +564,35 @@ test('space normalization around text', async () => {
   expect(await minify(input, { collapseWhitespace: true })).toBe(output);
 });
 
+test('space normalization after inline tags that end with embedded content', async () => {
+  for (const el of [
+    '<img>',
+    '<input>',
+    '<svg><path/></svg>',
+    '<select><option>baz</option></select>',
+    '<button><b>baz</b></button>',
+    '<object><param></object>',
+  ]) {
+    for (const input of [
+      `<p><a>${el}</a> foo</p>`,
+      `<p><a>${el}</a>foo</p>`,
+      `<p><a>${el} </a>foo</p>`,
+      `<p>foo <a>${el}</a> bar</p>`,
+      `<p><a>foo ${el}</a> bar</p>`,
+      `<p><a><b>${el}</b></a> foo</p>`,
+      `<p><a>${el}</a> <a>${el}</a></p>`,
+      `<p><a>${el}</a> <b></b> foo</p>`,
+      `<div><a>${el}</a><p>foo</p></div>`,
+    ]) {
+      expect(await minify(input, { collapseWhitespace: true })).toBe(input);
+    }
+    expect(await minify(`<p> <a> ${el} </a> foo </p>`, { collapseWhitespace: true })).toBe(`<p><a>${el} </a>foo</p>`);
+    expect(await minify(`<div> <a> ${el} </a> <p>foo</p> </div>`, { collapseWhitespace: true })).toBe(
+      `<div><a>${el}</a><p>foo</p></div>`,
+    );
+  }
+});
+
 test('types of whitespace that should always be preserved', async () => {
   // Hair space:
   let input = '<div>\u200afo\u200ao\u200a</div>';

@@ -62,7 +62,12 @@ const qnameCapture = (function () {
 })();
 const startTagOpen = new RegExp('^<' + qnameCapture);
 const startTagClose = /^\s*(\/?)>/;
-export const endTag = new RegExp('^<\\/' + qnameCapture + '[^>]*>');
+// Attributes in end tags are ignored, but a `>` in a quoted value does not end the tag
+const endTagRest =
+  /(?:[\s/]|[^\s/>][^\s/>=]*(?![^\s/>=])(?:\s*=\s*(?!\s)(?:"[^"]*"|'[^']*'|(?!["'])[^\s>]*(?![^\s>]))|(?!\s*=)))*>/
+    .source;
+// (?=(name))\1 stops backtracking into the tag name, which would read its tail as an attribute
+export const endTag = new RegExp('^<\\/(?=' + qnameCapture + ')\\1' + endTagRest);
 const doctype = /^<!DOCTYPE\s?[^>]+>/i;
 
 let IS_REGEX_CAPTURING_BROKEN = false;
@@ -248,7 +253,7 @@ export class HTMLParser {
       } else {
         const stackedTag = lastTag.toLowerCase();
         const reStackedTag =
-          reCache[stackedTag] || (reCache[stackedTag] = new RegExp('([\\s\\S]*?)</' + stackedTag + '[^>]*>', 'i'));
+          reCache[stackedTag] || (reCache[stackedTag] = new RegExp('([\\s\\S]*?)</' + stackedTag + endTagRest, 'i'));
 
         html = await replaceAsync(html, reStackedTag, async (_, text) => {
           if (stackedTag !== 'script' && stackedTag !== 'style' && stackedTag !== 'noscript') {

@@ -4208,3 +4208,16 @@ test('minify Content-Security-Policy', async () => {
   input = '<meta http-equiv="content-security-policy" content="default-src \'self\'; img-src https://*;">';
   expect(await minify(input)).toBe(input);
 });
+
+test('keeps a `>` in a quoted end tag attribute inside the end tag', async () => {
+  expect(await minify('<b>x</b a="><img src=x onerror=alert(1)>">y')).toBe('<b>x</b>y');
+  expect(await minify("<b>x</b a = '>' c=d>y")).toBe('<b>x</b>y');
+  expect(await minify('<script>x</script a="><img src=x onerror=alert(1)>">y')).toBe('<script>x</script>y');
+
+  // Quotes that do not start a value do not hide the `>`
+  expect(await minify('<b>x</b ">y')).toBe('<b>x</b>y');
+  expect(await minify('<b>x</b a=c"d>y')).toBe('<b>x</b>y');
+  expect(await minify('<b>x</b\n  a\n>y')).toBe('<b>x</b>y');
+
+  await expect(minify('<b>x</b a="><img src=x>')).rejects.toThrow('Parse Error');
+});

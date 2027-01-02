@@ -1,5 +1,5 @@
 import CleanCSS from 'clean-css';
-import { decodeHTMLStrict, decodeHTML } from 'entities';
+import { decodeHTML, decodeHTMLAttribute } from 'entities';
 import RelateURL from 'relateurl';
 import { minify as terser } from 'terser';
 
@@ -758,12 +758,24 @@ function canTrimWhitespace(tag) {
   return !/^(?:pre|textarea)$/.test(tag);
 }
 
+// Named character references that browsers also decode without a trailing `;`
+const legacyReferences =
+  'Iacute|aacute|uacute|plusmn|Otilde|otilde|agrave|Agrave|Yacute|yacute|Oslash|oslash|atilde|Atilde|brvbar|ccedil|Ccedil|Ograve|curren|divide|eacute|Eacute|ograve|Oacute|egrave|Egrave|Ugrave|frac12|frac14|frac34|ugrave|oacute|iacute|Ntilde|ntilde|Uacute|middot|igrave|Igrave|iquest|Aacute|cedil|laquo|micro|iexcl|Icirc|icirc|acirc|Ucirc|Ecirc|ocirc|Ocirc|ecirc|ucirc|Aring|aring|AElig|aelig|acute|pound|raquo|Acirc|times|THORN|szlig|thorn|COPY|auml|ordf|ordm|Uuml|macr|uuml|Auml|ouml|Ouml|para|nbsp|euml|quot|QUOT|Euml|yuml|cent|sect|copy|sup1|sup2|sup3|iuml|Iuml|ETH|shy|reg|not|yen|amp|AMP|REG|uml|eth|deg|gt|GT|LT|lt';
+const numericReference = '#(?:[0-9]|[xX][0-9a-fA-F])';
+// Every `&` that browsers would read as the start of a character reference
+const AMBIGUOUS_AMPERSAND_TEXT = new RegExp(`&((?:${legacyReferences})(?!;)|${numericReference}|[0-9a-zA-Z]+;)`, 'g');
+// In attribute values, legacy references followed by `=` or an alphanumeric are not decoded
+const AMBIGUOUS_AMPERSAND_ATTRIBUTE = new RegExp(
+  `&((?:${legacyReferences})(?![=0-9a-zA-Z;])|${numericReference}|[0-9a-zA-Z]+;)`,
+  'g',
+);
+
 async function processAttribute(attr, attrs, tag, options) {
   const attrName = options.name(attr.name);
   let attrValue = attr.value;
 
   if (options.decodeEntities && attrValue) {
-    attrValue = decodeHTMLStrict(attrValue);
+    attrValue = decodeHTMLAttribute(attrValue);
   }
 
   if (
@@ -790,7 +802,7 @@ async function processAttribute(attr, attrs, tag, options) {
   }
 
   if (options.decodeEntities && attrValue) {
-    attrValue = attrValue.replace(/&(#?[0-9a-zA-Z]+;)/g, '&amp;$1');
+    attrValue = attrValue.replace(AMBIGUOUS_AMPERSAND_ATTRIBUTE, '&amp;$1');
   }
 
   return {
@@ -1499,15 +1511,11 @@ async function minifyHTML(value, options, partialMarkup) {
       if (options.decodeEntities && text && !specialContentTags.has(currentTag)) {
         // Escape any `&` symbols that start either:
         // 1) a legacy named character reference (i.e. one that doesn't end with `;`)
-        // 2) or any other character reference (i.e. one that does end with `;`)
+        // 2) a numeric character reference, which browsers decode with or without `;`
+        // 3) or any other character reference (i.e. one that does end with `;`)
         // Note that `&` can be escaped as `&amp`, without the semi-colon.
         // https://mathiasbynens.be/notes/ambiguous-ampersands
-        text = text
-          .replace(
-            /&((?:Iacute|aacute|uacute|plusmn|Otilde|otilde|agrave|Agrave|Yacute|yacute|Oslash|oslash|atilde|Atilde|brvbar|ccedil|Ccedil|Ograve|curren|divide|eacute|Eacute|ograve|Oacute|egrave|Egrave|Ugrave|frac12|frac14|frac34|ugrave|oacute|iacute|Ntilde|ntilde|Uacute|middot|igrave|Igrave|iquest|Aacute|cedil|laquo|micro|iexcl|Icirc|icirc|acirc|Ucirc|Ecirc|ocirc|Ocirc|ecirc|ucirc|Aring|aring|AElig|aelig|acute|pound|raquo|Acirc|times|THORN|szlig|thorn|COPY|auml|ordf|ordm|Uuml|macr|uuml|Auml|ouml|Ouml|para|nbsp|euml|quot|QUOT|Euml|yuml|cent|sect|copy|sup1|sup2|sup3|iuml|Iuml|ETH|shy|reg|not|yen|amp|AMP|REG|uml|eth|deg|gt|GT|LT|lt)(?!;)|(?:#?[0-9a-zA-Z]+;))/g,
-            '&amp$1',
-          )
-          .replace(/</g, '&lt;');
+        text = text.replace(AMBIGUOUS_AMPERSAND_TEXT, '&amp$1').replace(/</g, '&lt;');
       }
       if (uidPattern && options.collapseWhitespace && stackNoTrimWhitespace.length) {
         text = text.replace(uidPattern, function (match, prefix, index) {

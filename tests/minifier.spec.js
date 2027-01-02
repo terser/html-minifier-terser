@@ -4030,6 +4030,34 @@ test('decode entity characters', async () => {
   expect(await minify(input, { collapseWhitespace: true, decodeEntities: true })).toBe(output);
 });
 
+test('decodeEntities keeps escaped references without a semicolon escaped', async () => {
+  const check = async (input, output) => expect(await minify(input, { decodeEntities: true })).toBe(output);
+
+  // Numeric references: browsers decode these in attributes and in text, whatever follows
+  await check('<a href="javascript&amp;#58alert(1)">x</a>', '<a href="javascript&amp;#58alert(1)">x</a>');
+  await check('<a href="javascript&amp;#x3aalert(1)">x</a>', '<a href="javascript&amp;#x3aalert(1)">x</a>');
+  await check('<a href="javascript&amp;#X3Aalert(1)">x</a>', '<a href="javascript&amp;#X3Aalert(1)">x</a>');
+  await check('<p>&amp;#60b &amp;#x3cb</p>', '<p>&amp#60b &amp#x3cb</p>');
+
+  // Legacy named references: browsers decode these in attributes unless `=` or an alphanumeric follows
+  await check('<p title="&amp;copy">x</p>', '<p title="&amp;copy">x</p>');
+  await check('<p title="&amp;lt b">x</p>', '<p title="&amp;lt b">x</p>');
+  await check('<a href="?a=1&amp;copy=2&amp;lte">x</a>', '<a href="?a=1&copy=2&lte">x</a>');
+
+  // `&` that starts no reference
+  await check('<p title="a &amp; b &amp;# &amp;#x &amp;#xg">x</p>', '<p title="a & b &# &#x &#xg">x</p>');
+
+  // References written without a semicolon keep their meaning
+  await check('<a href="a&#58b&#x3ac">x</a>', '<a href="a:b\u03ac">x</a>');
+  await check('<p title="&copy &lt">x</p>', '<p title="\u00a9 <">x</p>');
+  await check('<a href="?a=1&copy=2">x</a>', '<a href="?a=1&copy=2">x</a>');
+
+  // Unquoted output
+  expect(
+    await minify('<a href="javascript&amp;#58alert(1)">x</a>', { decodeEntities: true, removeAttributeQuotes: true }),
+  ).toBe('<a href=javascript&amp;#58alert(1)>x</a>');
+});
+
 test('tests from PHPTAL', async () => {
   await Promise.all(
     [

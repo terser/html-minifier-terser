@@ -192,8 +192,23 @@ import { replaceAsync } from './utils.js';
  * @typedef {MinifyOptions} Options
  */
 
+function isHTMLWhitespace(code) {
+  return code === 32 || code === 10 || code === 13 || code === 9 || code === 12;
+}
+
 function trimWhitespace(str) {
-  return str && str.replace(/^[ \n\r\t\f]+/, '').replace(/[ \n\r\t\f]+$/, '');
+  if (!str) {
+    return str;
+  }
+  let start = 0;
+  let end = str.length;
+  while (start < end && isHTMLWhitespace(str.charCodeAt(start))) {
+    start++;
+  }
+  while (end > start && isHTMLWhitespace(str.charCodeAt(end - 1))) {
+    end--;
+  }
+  return str.slice(start, end);
 }
 
 function collapseWhitespaceAll(str) {
@@ -201,7 +216,7 @@ function collapseWhitespaceAll(str) {
   return (
     str &&
     str.replace(/[ \n\r\t\f\xA0]+/g, function (spaces) {
-      return spaces === '\t' ? '\t' : spaces.replace(/(^|\xA0+)[^\xA0]+/g, '$1 ');
+      return spaces === '\t' ? '\t' : spaces.replace(/(^|(?<!\xA0)\xA0+)[^\xA0]+/g, '$1 ');
     })
   );
 }
@@ -229,18 +244,21 @@ function collapseWhitespace(str, options, trimLeft, trimRight, collapseAll) {
       if (conservative && spaces === '\t') {
         return '\t';
       }
-      return spaces.replace(/^[^\xA0]+/, '').replace(/(\xA0+)[^\xA0]+/g, '$1 ') || (conservative ? ' ' : '');
+      return spaces.replace(/^[^\xA0]+/, '').replace(/(?<!\xA0)(\xA0+)[^\xA0]+/g, '$1 ') || (conservative ? ' ' : '');
     });
   }
 
   if (trimRight) {
     // Non-breaking space is specifically handled inside the replacer function here:
-    str = str.replace(/[ \n\r\t\f\xA0]+$/, function (spaces) {
+    str = str.replace(/(?<![ \n\r\t\f\xA0])[ \n\r\t\f\xA0]+$/, function (spaces) {
       const conservative = !lineBreakAfter && options.conservativeCollapse;
       if (conservative && spaces === '\t') {
         return '\t';
       }
-      return spaces.replace(/[^\xA0]+(\xA0+)/g, ' $1').replace(/[^\xA0]+$/, '') || (conservative ? ' ' : '');
+      return (
+        spaces.replace(/(?<![^\xA0])[^\xA0]+(\xA0+)/g, ' $1').replace(/(?<![^\xA0])[^\xA0]+$/, '') ||
+        (conservative ? ' ' : '')
+      );
     });
   }
 
@@ -451,14 +469,17 @@ async function cleanAttributeValue(tag, attrName, attrValue, options, attrs) {
   } else if (isSrcset(attrName, tag)) {
     // Minify each candidate's URL, keeping separators, descriptors and white space as they are
     return attrValue
-      .split(/(\s+,\s*|\s*,\s+)/)
+      .split(/((?<!\s)\s+,\s*|,\s+)/)
       .map(function (part, i) {
         if (i % 2) {
           return part;
         }
-        const [, before, url, descriptor = '', after] = part.match(
-          /^(\s*)([\s\S]*?)(\s+(?:[1-9][0-9]*w|[0-9]+(?:\.[0-9]+)?x))?(\s*)$/,
-        );
+        const before = part.slice(0, part.length - part.trimStart().length);
+        const body = part.slice(before.length).trimEnd();
+        const after = part.slice(before.length + body.length);
+        const match = body.match(/(?<!\s)\s+(?:[1-9][0-9]*w|[0-9]+(?:\.[0-9]+)?x)$/);
+        const descriptor = match ? match[0] : '';
+        const url = body.slice(0, body.length - descriptor.length);
         return before + (url && options.minifyURLs(url)) + descriptor + after;
       })
       .join('');
@@ -483,17 +504,17 @@ function normalizeAttributeValue(tag, attrName, attrValue, attrs, options) {
   } else if (attrName === 'style') {
     attrValue = trimWhitespace(attrValue);
     if (attrValue.endsWith(';') && !/&#?[0-9a-zA-Z]+;$/.test(attrValue)) {
-      attrValue = attrValue.replace(/\s*;$/, ';');
+      attrValue = attrValue.slice(0, -1).trimEnd() + ';';
     }
     return attrValue;
   } else if (isSrcset(attrName, tag)) {
     // https://html.spec.whatwg.org/multipage/embedded-content.html#attr-img-srcset
     return trimWhitespace(attrValue)
-      .split(/\s+,\s*|\s*,\s+/)
+      .split(/(?<!\s)\s+,\s*|,\s+/)
       .map(function (candidate) {
         let url = candidate;
         let descriptor = '';
-        const match = candidate.match(/\s+([1-9][0-9]*w|[0-9]+(?:\.[0-9]+)?x)$/);
+        const match = candidate.match(/(?<!\s)\s+([1-9][0-9]*w|[0-9]+(?:\.[0-9]+)?x)$/);
         if (match) {
           url = url.slice(0, -match[0].length);
           const num = +match[1].slice(0, -1);
@@ -514,7 +535,7 @@ function normalizeAttributeValue(tag, attrName, attrValue, attrs, options) {
         return spaces === '\t' ? '\t' : ' ';
       }),
     );
-    return attrValue.replace(/[0-9]+\.[0-9]+/g, function (numString) {
+    return attrValue.replace(/(?<![0-9])[0-9]+\.[0-9]+/g, function (numString) {
       // "0.90000" -> "0.9"
       // "1.0" -> "1"
       // "1.0001" -> "1.0001" (unchanged)
@@ -523,7 +544,7 @@ function normalizeAttributeValue(tag, attrName, attrValue, attrs, options) {
   } else if (isContentSecurityPolicy(tag, attrs) && attrName.toLowerCase() === 'content') {
     return collapseWhitespaceAll(attrValue);
   } else if (tag === 'script' && attrName === 'type') {
-    return trimWhitespace(attrValue.replace(/\s*;\s*/g, ';'));
+    return trimWhitespace(attrValue.replace(/;\s+/g, ';').replace(/(?<!\s)\s+;/g, ';'));
   } else if (
     isUriTypeAttribute(attrName, tag) ||
     isNumberTypeAttribute(attrName, tag) ||
@@ -1130,7 +1151,7 @@ async function minifyHTML(value, options, partialMarkup) {
     return re.source;
   });
   if (customFragments.length) {
-    const reCustomIgnore = new RegExp('\\s*(?:' + customFragments.join('|') + ')+\\s*', 'g');
+    const reCustomIgnore = new RegExp('(?:(?<!\\s)\\s+)?(?:' + customFragments.join('|') + ')+\\s*', 'g');
     // temporarily replace custom ignored fragments with unique attributes
     value = value.replace(reCustomIgnore, function (match) {
       if (!uidAttr) {

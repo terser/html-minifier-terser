@@ -91,12 +91,29 @@ const fillAttrs = new CaseInsensitiveSet(['checked', 'compact', 'declare', 'defe
 // oxfmt-ignore
 const special = new CaseInsensitiveSet(['script', 'style']);
 
+// Elements whose content browsers read as text, up to the first matching end tag
+// (`noscript` is one of them only with scripting enabled, see `startNoscript`)
+// https://html.spec.whatwg.org/multipage/parsing.html#parsing-main-inbody
+export const rawText = new CaseInsensitiveSet(['iframe', 'noembed', 'noframes', 'xmp']);
+const escapableRawText = new CaseInsensitiveSet(['textarea', 'title']);
+
+// Elements in SVG and MathML whose content is HTML again
+const htmlIntegration = new CaseInsensitiveSet(['annotation-xml', 'desc', 'foreignobject', 'title']);
+
 // HTML5 tags https://html.spec.whatwg.org/multipage/indices.html#elements-3
 // Phrasing Content https://html.spec.whatwg.org/multipage/dom.html#phrasing-content
 // oxfmt-ignore
 const nonPhrasing = new CaseInsensitiveSet(['address', 'article', 'aside', 'base', 'blockquote', 'body', 'caption', 'col', 'colgroup', 'dd', 'details', 'dialog', 'div', 'dl', 'dt', 'fieldset', 'figcaption', 'figure', 'footer', 'form', 'h1', 'h2', 'h3', 'h4', 'h5', 'h6', 'head', 'header', 'hgroup', 'hr', 'html', 'legend', 'li', 'menuitem', 'meta', 'ol', 'optgroup', 'option', 'param', 'rp', 'rt', 'source', 'style', 'summary', 'tbody', 'td', 'tfoot', 'th', 'thead', 'title', 'tr', 'track', 'ul']);
 
 const reCache = {};
+
+function findEndTag(html, tagName) {
+  const key = '/' + tagName.toLowerCase();
+  const re = reCache[key] || (reCache[key] = new RegExp('<' + key + '(?=[\\s/>])', 'i'));
+  const start = html.search(re);
+  const end = start < 0 ? -1 : html.indexOf('>', start);
+  return end < 0 ? undefined : { start, tag: html.substring(start, end + 1) };
+}
 
 function attrForHandler(handler) {
   let pattern =
@@ -150,10 +167,37 @@ export class HTMLParser {
     let lastTag;
     const attribute = attrForHandler(handler);
     let last, prevTag, nextTag;
-    while (html) {
+    // The outermost open `noscript` element, if any
+    let noscript;
+    while (html || noscript) {
+      // Browsers end the element here, even if this is in the middle of a tag, comment, script, or style sheet
+      if (noscript && html.length <= noscript.rest.length) {
+        noscript.keep ||= html.length < noscript.rest.length || special.has(lastTag);
+        html = noscript.rest.substring(noscript.endTag.length);
+        await endNoscript();
+        prevTag = '/noscript';
+        continue;
+      }
+
       last = html;
-      // Make sure we're not in a script or style element
-      if (!lastTag || !special.has(lastTag)) {
+      if (lastTag && (rawText.has(lastTag) || escapableRawText.has(lastTag)) && !inForeignContent()) {
+        // In a `noscript` element, browsers end that first
+        const limit = noscript ? html.length - noscript.rest.length : html.length;
+        const content = html.substring(0, limit);
+        const end = findEndTag(content, lastTag);
+        const text = end ? content.substring(0, end.start) : content;
+        if (text && handler.chars) {
+          await handler.chars(text, lastTag.toLowerCase(), '/' + lastTag.toLowerCase());
+        }
+        html = html.substring(end ? end.start + end.tag.length : limit);
+        prevTag = '/' + lastTag.toLowerCase();
+        if (end) {
+          await parseEndTag(end.tag, lastTag);
+        } else if (noscript) {
+          noscript.keep = true;
+        }
+      } else if (!lastTag || !special.has(lastTag)) {
+        // Make sure we're not in a script or style element
         let textEnd = html.indexOf('<');
         if (textEnd === 0) {
           // Comment:
@@ -266,13 +310,62 @@ export class HTMLParser {
       }
 
       if (html === last) {
-        throw new Error('Parse Error: ' + html);
+        if (!noscript) {
+          throw new Error('Parse Error: ' + html);
+        }
+        // Browsers read this as text
+        noscript.keep = true;
+        html = noscript.rest;
       }
     }
 
     if (!handler.partialMarkup) {
       // Clean up any remaining tags
       await parseEndTag();
+    }
+
+    function inForeignContent() {
+      for (let i = stack.length - 2; i >= 0; i--) {
+        const tag = stack[i].tag.toLowerCase();
+        if (tag === 'svg' || tag === 'math') {
+          return true;
+        }
+        if (htmlIntegration.has(tag)) {
+          return false;
+        }
+      }
+      return false;
+    }
+
+    // With scripting enabled, browsers read the content of `noscript` as text, without, as markup.
+    // It is minified as markup, but kept as written where that would change what browsers read as text.
+    function startNoscript(tagName) {
+      const end = findEndTag(html, tagName);
+      const length = end ? end.start : html.length;
+      noscript = {
+        depth: stack.length,
+        content: html.substring(0, length),
+        rest: html.substring(length),
+        endTag: end ? end.tag : '',
+        keep: false,
+      };
+      if (handler.noscriptStart) {
+        handler.noscriptStart();
+      }
+    }
+
+    async function endNoscript() {
+      const { depth, content, endTag, keep } = noscript;
+      noscript = undefined;
+      if (endTag || !handler.partialMarkup) {
+        closeElements(depth);
+      }
+      if (handler.noscriptEnd) {
+        handler.noscriptEnd(content, keep);
+      }
+      if (endTag) {
+        closeElements(depth - 1, endTag);
+      }
     }
 
     function parseStartTag(input) {
@@ -328,7 +421,7 @@ export class HTMLParser {
       }
 
       if (!handler.html5 && !inline.has(tagName)) {
-        while (lastTag && inline.has(lastTag)) {
+        while (lastTag && inline.has(lastTag) && !(noscript && stack.length === noscript.depth)) {
           await parseEndTag('', lastTag);
         }
       }
@@ -409,6 +502,10 @@ export class HTMLParser {
       if (handler.start) {
         await handler.start(tagName, attrs, unary, unarySlash);
       }
+
+      if (!unary && !noscript && tagName.toLowerCase() === 'noscript' && !inForeignContent()) {
+        startNoscript(tagName);
+      }
     }
 
     function findTag(tagName) {
@@ -422,6 +519,19 @@ export class HTMLParser {
       return pos;
     }
 
+    function closeElements(pos, tag) {
+      // Close all the open elements, up the stack
+      for (let i = stack.length - 1; i >= pos; i--) {
+        if (handler.end) {
+          handler.end(stack[i].tag, stack[i].attrs, i > pos || !tag);
+        }
+      }
+
+      // Remove the open elements from the stack
+      stack.length = pos;
+      lastTag = pos && stack[pos - 1].tag;
+    }
+
     async function parseEndTag(tag, tagName) {
       let pos;
 
@@ -433,17 +543,14 @@ export class HTMLParser {
         pos = 0;
       }
 
-      if (pos >= 0) {
-        // Close all the open elements, up the stack
-        for (let i = stack.length - 1; i >= pos; i--) {
-          if (handler.end) {
-            handler.end(stack[i].tag, stack[i].attrs, i > pos || !tag);
-          }
-        }
+      if (noscript && pos >= 0 && pos < noscript.depth) {
+        // Nothing in a `noscript` element ends it or an element around it
+        noscript.keep = true;
+        return;
+      }
 
-        // Remove the open elements from the stack
-        stack.length = pos;
-        lastTag = pos && stack[pos - 1].tag;
+      if (pos >= 0) {
+        closeElements(pos, tag);
       } else if (tagName.toLowerCase() === 'br') {
         if (handler.start) {
           await handler.start(tagName, [], true, '');

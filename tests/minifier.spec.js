@@ -3473,6 +3473,70 @@ test('noscript', async () => {
   );
 });
 
+test('elements whose content browsers read as text', async () => {
+  const check = async (input, output, options) => expect(await minify(input, options)).toBe(output);
+  const keep = (input, options) => check(input, input, options);
+  const escaped = '&gt;&lt;img src=x onerror=alert(1)&gt;';
+
+  // Decoded end tags
+  for (const tag of ['noscript', 'noframes', 'noembed', 'iframe', 'xmp']) {
+    await keep(`<${tag}><img alt="&lt;/${tag}${escaped}"></${tag}>`, { decodeEntities: true });
+  }
+  for (const tag of ['textarea', 'title']) {
+    await check(
+      `<${tag}><img alt="&lt;/${tag}${escaped}"></${tag}>`,
+      `<${tag}>&lt;img alt="&lt;/${tag}>&lt;img src=x onerror=alert(1)>"></${tag}>`,
+      { decodeEntities: true },
+    );
+  }
+
+  // End tags that minifying scripts and styles would write
+  await keep('<noscript><script>a = "\\x3c/noscript>"</script></noscript>', { minifyJS: true });
+  await check(
+    '<noscript><style>a { content: "\\3c/noscript>" }</style></noscript>',
+    '<noscript><style>a{content:"\\3c/noscript>"}</style></noscript>',
+    { minifyCSS: true },
+  );
+
+  // End tags in comments, attributes, and scripts
+  await check(
+    '<noscript><!-- </noscript> --><p title="</noscript><img src=x onerror=alert(1)>">x</p></noscript>',
+    '<noscript><!-- </noscript> --><p title="</noscript><img src=x onerror=alert(1)>">x</p>',
+    { removeComments: true },
+  );
+  await keep('<noscript><p title="</noscript>">x');
+  await keep('<noscript><script>a = "</noscript>"', { minifyJS: true });
+
+  // Text is kept as written, other than what browsers decode
+  await keep('<textarea><p>  a  </p><!-- b --></textarea>', { removeComments: true, collapseWhitespace: true });
+  await keep('<xmp><p>  a  </p>  &lt;<!-- b --></xmp>', {
+    decodeEntities: true,
+    removeComments: true,
+    collapseWhitespace: true,
+  });
+  await check('<title>&amp; &lt;b&gt;</title>', '<title>& &lt;b></title>', { decodeEntities: true });
+  await keep('<iframe>  a  <?php  echo 1;  ?>  b</iframe>', { collapseWhitespace: true });
+
+  // Ignored chunks are restored
+  await check('<title>&amp;<!-- htmlmin:ignore -->&amp;<!-- htmlmin:ignore --></title>', '<title>&&amp;</title>', {
+    decodeEntities: true,
+  });
+
+  // `noscript` content is still minified, and ends at its own end tag only
+  await check(
+    '<noscript> <p title="&quot;">  a  </p> <!-- b --> </noscript>',
+    "<noscript><p title='\"'>a</p></noscript>",
+    { decodeEntities: true, removeComments: true, collapseWhitespace: true },
+  );
+  await check('<div><noscript></div>a</noscript></div>', '<div><noscript></div>a</noscript></div>');
+  await check('<p><noscript><div>a</div></noscript></p>', '<p><noscript><div>a</div></noscript></p>', { html5: false });
+
+  // In SVG, `title` contains markup
+  await check('<svg><title><b>a</b><!-- b --></title></svg>', '<svg><title><b>a</b></title></svg>', {
+    removeComments: true,
+  });
+});
+
 test('max line length', async () => {
   let input;
   const options = { maxLineLength: 25 };

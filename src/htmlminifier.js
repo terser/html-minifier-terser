@@ -3,7 +3,7 @@ import { decodeHTMLStrict, decodeHTML } from 'entities';
 import RelateURL from 'relateurl';
 import { minify as terser } from 'terser';
 
-import { HTMLParser, endTag } from './htmlparser.js';
+import { HTMLParser, endTag, rawText } from './htmlparser.js';
 import TokenChain from './tokenchain.js';
 import { replaceAsync } from './utils.js';
 
@@ -1259,6 +1259,15 @@ async function minifyHTML(value, options, partialMarkup) {
     trimTrailingWhitespace(charsIndex, nextTag);
   }
 
+  // Where the content of the open `noscript` element starts in the buffer
+  let noscriptStart;
+
+  function restoreIgnoredFragments(text) {
+    return text.replace(uidPattern, function (match, prefix, index) {
+      return ignoredCustomMarkupChunks[+index][0];
+    });
+  }
+
   const parser = new HTMLParser(value, {
     partialMarkup,
     continueOnParseError: options.continueOnParseError,
@@ -1420,7 +1429,28 @@ async function minifyHTML(value, options, partialMarkup) {
         }
       }
     },
+    noscriptStart: function () {
+      noscriptStart = buffer.length;
+    },
+    noscriptEnd: function (content, keep) {
+      // Decoding, minifying scripts and styles, and removing what is between two
+      // texts can all write an end tag, which would end the element early
+      if (keep || /<\/noscript/i.test(buffer.slice(noscriptStart).join(''))) {
+        buffer.length = noscriptStart;
+        buffer.push(uidPattern && options.collapseWhitespace ? restoreIgnoredFragments(content) : content);
+        hasChars = true;
+        currentChars = '';
+        optionalStartTag = '';
+        optionalEndTag = '';
+      }
+    },
     chars: async function (text, prevTag, nextTag) {
+      if (rawText.has(currentTag)) {
+        // Browsers do not decode this text
+        buffer.push(uidPattern && options.collapseWhitespace ? restoreIgnoredFragments(text) : text);
+        hasChars = true;
+        return;
+      }
       prevTag = prevTag === '' ? 'comment' : prevTag;
       nextTag = nextTag === '' ? 'comment' : nextTag;
       if (options.decodeEntities && text && !specialContentTags.has(currentTag)) {
@@ -1508,11 +1538,12 @@ async function minifyHTML(value, options, partialMarkup) {
             '&amp$1',
           )
           .replace(/</g, '&lt;');
+        if (uidIgnore) {
+          text = text.replaceAll('&lt;!--' + uidIgnore, '<!--' + uidIgnore);
+        }
       }
       if (uidPattern && options.collapseWhitespace && stackNoTrimWhitespace.length) {
-        text = text.replace(uidPattern, function (match, prefix, index) {
-          return ignoredCustomMarkupChunks[+index][0];
-        });
+        text = restoreIgnoredFragments(text);
       }
       currentChars += text;
       if (text) {
